@@ -4,7 +4,7 @@ use warnings;
 use Cwd;
 use File::Copy::Recursive qw(pathmk pathempty);
 use File::Temp ();
-use Path::Tiny;
+use File::Find;
 use Test::More;
 
 if ( $^O ne 'MSWin32' ) {
@@ -46,15 +46,11 @@ ok( -d "$tempdir\\foo\\bar\\baz", "pathmk(unc path) creates path" );
 ###############
 
 sub _all_files_in {
-    my $dir   = shift;
-    my $state = path($dir)->visit(
-        sub {
-            my ( $path, $state ) = @_;
-            push @{ $state->{files} }, $path;
-        },
-        { recurse => 1 },
-    );
-    return map { "$_" } @{ $state->{files} || [] };
+    my $dir = shift;
+    my @files;
+    find( { wanted => sub { push @files, $File::Find::name unless $_ eq '.' }, no_chdir => 1 }, $dir );
+    shift @files;    # remove the root directory itself
+    return @files;
 }
 
 sub _translate_to_unc {
