@@ -12,8 +12,7 @@ use Test::More;
 use Test::Deep;
 use Test::File;
 use Test::Warnings 'warnings';
-use Path::Tiny;
-
+use File::Find;
 use File::Temp;
 
 use File::Copy::Recursive qw(fcopy rcopy dircopy fmove rmove dirmove pathmk pathrm pathempty pathrmdir rcopy_glob rmove_glob);
@@ -68,11 +67,11 @@ note "functionality w/ default globals";
     {
         # that fcopy copies files and symlinks is covered by the dircopy tests, specifically _is_deeply_path()
         my $rv = fcopy( "$tmpd/orig/data", "$tmpd/fcopy" );
-        is( path("$tmpd/orig/data")->slurp, path("$tmpd/fcopy")->slurp, "fcopy() defaults as expected when target does not exist" );
+        is( _slurp("$tmpd/orig/data"), _slurp("$tmpd/fcopy"), "fcopy() defaults as expected when target does not exist" );
 
-        path("$tmpd/fcopyexisty")->spew("oh hai");
+        _spew("$tmpd/fcopyexisty", "oh hai");
         my @fcopy_rv = fcopy( "$tmpd/orig/data", "$tmpd/fcopyexisty" );
-        is( path("$tmpd/orig/data")->slurp, path("$tmpd/fcopyexisty")->slurp, "fcopy() defaults as expected when target does exist" );
+        is( _slurp("$tmpd/orig/data"), _slurp("$tmpd/fcopyexisty"), "fcopy() defaults as expected when target does exist" );
 
         $rv = fcopy( "$tmpd/orig", "$tmpd/fcopy" );
         ok( !$rv, "fcopy() returns false if source is a directory" );
@@ -82,12 +81,12 @@ note "functionality w/ default globals";
     {
 
         # that fmove copies files and symlinks is covered by the dirmove tests, specifically _is_deeply_path()
-        path("$tmpd/data")->spew("oh hai");
+        _spew("$tmpd/data", "oh hai");
         my $rv = fmove( "$tmpd/data", "$tmpd/fmove" );
         ok( $rv && !-e "$tmpd/data", "fmove() removes source file (target does not exist)" );
 
-        path("$tmpd/existy")->spew("42");
-        path("$tmpd/fmoveexisty")->spew("oh hai");
+        _spew("$tmpd/existy", "42");
+        _spew("$tmpd/fmoveexisty", "oh hai");
         my @fmove_rv = fmove( "$tmpd/existy", "$tmpd/fmoveexisty" );
         ok( $rv && !-e "$tmpd/existy", "fmove() removes source file (target does exist)" );
 
@@ -260,7 +259,7 @@ note "functionality w/ 'behavior' globals";
 
         local $curr_unlink = sub { $! = 5; return; };
         mkdir "$tmpd/derp";
-        path("$tmpd/derp/data")->spew("I exist therefor I am.");
+        _spew("$tmpd/derp/data", "I exist therefor I am.");
 
         my @warnings = warnings {
             my $rv = File::Copy::Recursive::fcopy( "$tmpd/orig/data", "$tmpd/derp/data" );
@@ -281,7 +280,7 @@ note "functionality w/ 'behavior' globals";
 
         local $curr_unlink = sub { $! = 5; return; };
         mkdir "$tmpd/derp";
-        path("$tmpd/derp/data")->spew("I exist therefor I am.");
+        _spew("$tmpd/derp/data", "I exist therefor I am.");
 
         my @warnings = warnings {
             my $rv = File::Copy::Recursive::fcopy( "$tmpd/orig/data", "$tmpd/derp/data" );
@@ -327,9 +326,9 @@ sub _get_fresh_tmp_dir {
     my $tmpd = File::Temp->newdir;
     for my $dir ( _get_dirs() ) {
         mkdir "$tmpd/$dir" or die "Could not mkdir($tmpd/$dir) :$!\n";
-        path("$tmpd/$dir/empty")->spew("");
-        path("$tmpd/$dir/data")->spew("oh hai\n$tmpd/$dir");
-        path("$tmpd/$dir/data_tnl")->spew("oh hai\n$tmpd/$dir\n");
+        _spew("$tmpd/$dir/empty", "");
+        _spew("$tmpd/$dir/data", "oh hai\n$tmpd/$dir");
+        _spew("$tmpd/$dir/data_tnl", "oh hai\n$tmpd/$dir\n");
         if ($File::Copy::Recursive::CopyLink) {
             symlink( "data",    "$tmpd/$dir/symlink" );
             symlink( "noexist", "$tmpd/$dir/symlink-broken" );
@@ -353,7 +352,7 @@ sub _is_deeply_path {
             is( readlink("$got_dir/$path"), readlink("$expected_dir/$path"), "  - symlink target preserved (…$path)" );
         }
         elsif ( $got_tree_hr->{$path} eq "file" ) {
-            is( path("$got_dir/$path")->slurp, path("$expected_dir/$path")->slurp, "  - file contents preserved (…$path)" );
+            is( _slurp("$got_dir/$path"), _slurp("$expected_dir/$path"), "  - file contents preserved (…$path)" );
         }
     }
 }
@@ -363,11 +362,12 @@ sub _get_tree_hr {
     return if !-d $dir;
 
     my %tree;
-    my $fetch = path($dir)->iterator;
+    opendir( my $dh, $dir ) or return \%tree;
+    my @queue = map { "$dir/$_" } grep { $_ ne '.' && $_ ne '..' } readdir($dh);
+    closedir $dh;
 
-    $dir =~ s#\\#\/#g if $^O eq 'MSWin32';    #->iterator returns paths with '/'
-
-    while ( my $next_path = $fetch->() ) {
+    while (@queue) {
+        my $next_path = shift @queue;
         my $normalized_next_path = $next_path;
         $normalized_next_path =~ s/\Q$dir\E//;
         $tree{$normalized_next_path} =
@@ -375,7 +375,27 @@ sub _get_tree_hr {
           : -f $next_path ? "file"
           : -d $next_path ? "directory"
           :                 "¯\_(ツ)_/¯";
+
+        if ( -d $next_path && !-l $next_path ) {
+            opendir( my $subdh, $next_path ) or next;
+            push @queue, map { "$next_path/$_" } grep { $_ ne '.' && $_ ne '..' } readdir($subdh);
+            closedir $subdh;
+        }
     }
 
     return \%tree;
+}
+
+sub _slurp {
+    my ($file) = @_;
+    open my $fh, '<', $file or die "Cannot read $file: $!";
+    local $/;
+    return <$fh>;
+}
+
+sub _spew {
+    my ( $file, $content ) = @_;
+    open my $fh, '>', $file or die "Cannot write $file: $!";
+    print $fh $content;
+    close $fh;
 }
