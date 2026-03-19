@@ -28,7 +28,19 @@ $VERSION = '0.45';
 $MaxDepth = 0;
 $KeepMode = 1;
 $CPRFComp = 0;
-$CopyLink = eval { local $SIG{'__DIE__'}; symlink '', ''; 1 } || 0;
+$CopyLink = eval {
+    local $SIG{'__DIE__'};
+    require File::Temp;
+    require File::Spec;
+    my $tmpd   = File::Temp::tempdir( CLEANUP => 1 );
+    my $target = File::Spec->catfile( $tmpd, "fcr_symtest_$$" );
+    my $link   = File::Spec->catfile( $tmpd, "fcr_symlink_$$" );
+
+    open my $fh, ">", $target or die;
+    close $fh;
+
+    symlink( $target, $link ) && -l $link ? 1 : 0;
+} || 0;
 $PFSCheck = 1;
 $RemvBase = 0;
 $NoFtlPth = 0;
