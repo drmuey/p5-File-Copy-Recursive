@@ -2,10 +2,6 @@ package File::Copy::Recursive;
 
 use strict;
 
-BEGIN {
-    # Keep older versions of Perl from trying to use lexical warnings
-    $INC{'warnings.pm'} = "fake warnings entry for < 5.6 perl ($])" if $] < 5.006;
-}
 use warnings;
 
 use Carp;
@@ -250,16 +246,9 @@ sub dircopy {
         $level++;
 
         my @files;
-        if ( $] < 5.006 ) {
-            opendir( STR_DH, $str ) or return;
-            @files = grep( $_ ne '.' && $_ ne '..', readdir(STR_DH) );
-            closedir STR_DH;
-        }
-        else {
-            opendir( my $str_dh, $str ) or return;
-            @files = grep( $_ ne '.' && $_ ne '..', readdir($str_dh) );
-            closedir $str_dh;
-        }
+        opendir( my $str_dh, $str ) or return;
+        @files = grep( $_ ne '.' && $_ ne '..', readdir($str_dh) );
+        closedir $str_dh;
 
         for my $file (@files) {
             my ($file_ut) = $file =~ m{ (.*) }xms;
@@ -379,17 +368,9 @@ sub pathempty {
     _bail_if_changed( $pth, $orig_dev, $orig_ino );
 
     my @names;
-    my $pth_dh;
-    if ( $] < 5.006 ) {
-        opendir( PTH_DH, $pth ) or return;
-        @names = grep !/^\.\.?$/, readdir(PTH_DH);
-        closedir PTH_DH;
-    }
-    else {
-        opendir( $pth_dh, $pth ) or return;
-        @names = grep !/^\.\.?$/, readdir($pth_dh);
-        closedir $pth_dh;
-    }
+    opendir( my $pth_dh, $pth ) or return;
+    @names = grep !/^\.\.?$/, readdir($pth_dh);
+    closedir $pth_dh;
     _bail_if_changed( $pth, $orig_dev, $orig_ino );
 
     for my $name (@names) {
