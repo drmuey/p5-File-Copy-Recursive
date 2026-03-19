@@ -16,7 +16,7 @@ use Cwd ();
 use vars qw(
   @ISA      @EXPORT_OK $VERSION  $MaxDepth $KeepMode $CPRFComp $CopyLink
   $PFSCheck $RemvBase $NoFtlPth  $ForcePth $CopyLoop $RMTrgFil $RMTrgDir
-  $CondCopy $BdTrgWrn $SkipFlop  $DirPerms
+  $CondCopy $BdTrgWrn $SkipFlop  $DirPerms $SkipExisting $CopyHandler
 );
 
 require Exporter;
@@ -38,8 +38,10 @@ $RMTrgFil = 0;
 $RMTrgDir = 0;
 $CondCopy = {};
 $BdTrgWrn = 0;
-$SkipFlop = 0;
-$DirPerms = 0777;
+$SkipFlop      = 0;
+$DirPerms      = 0777;
+$SkipExisting  = 0;
+$CopyHandler   = 0;
 
 my $samecheck = sub {
     return 1 if $^O eq 'MSWin32';    # need better way to check for this on winders...
@@ -138,6 +140,16 @@ my $ok_todo_asper_condcopy = sub {
 
 sub fcopy {
     $samecheck->(@_) or return;
+    if ( $SkipExisting ) {
+        my $trg = $_[1];
+        if ( -d $trg ) {
+            my @trgx = File::Spec->splitpath( $_[0] );
+            $trg = File::Spec->catfile( $_[1], $trgx[$#trgx] );
+        }
+        if ( -e $trg ) {
+            return wantarray ? ( 1, 0, 0 ) : 1;
+        }
+    }
     if ( $RMTrgFil && ( -d $_[1] || -e $_[1] ) ) {
         my $trg = $_[1];
         if ( -d $trg ) {
@@ -159,6 +171,9 @@ sub fcopy {
         pathmk( File::Spec->catpath( $volm, $path, '' ), $NoFtlPth );
     }
     if ( -l $_[0] && $CopyLink ) {
+        if ( ref $CopyHandler eq 'CODE' ) {
+            $CopyHandler->( { src => $_[0], dst => $_[1], type => 'symlink' } );
+        }
         my $target = readlink( shift() );
         ($target) = $target =~ m/(.*)/;    # mass-untaint is OK since we have to allow what the file system does
         carp "Copying a symlink ($_[0]) whose target does not exist"
@@ -172,6 +187,9 @@ sub fcopy {
     }
     else {
         return if -d $_[0];                # address File::Copy::copy() bug outlined in https://rt.perl.org/Public/Bug/Display.html?id=132866
+        if ( ref $CopyHandler eq 'CODE' ) {
+            $CopyHandler->( { src => $_[0], dst => $_[1], type => 'file' } );
+        }
         copy(@_) or return;
 
         my @base_file = File::Spec->splitpath( $_[0] );
@@ -266,6 +284,9 @@ sub dircopy {
             my $org = File::Spec->catfile( $str, $file_ut );
             my $new = File::Spec->catfile( $end, $file_ut );
             if ( -l $org && $CopyLink ) {
+                if ( ref $CopyHandler eq 'CODE' ) {
+                    $CopyHandler->( { src => $org, dst => $new, type => 'symlink' } );
+                }
                 my $target = readlink($org);
                 ($target) = $target =~ m/(.*)/;    # mass-untaint is OK since we have to allow what the file system does
                 carp "Copying a symlink ($org) whose target does not exist"
@@ -274,6 +295,9 @@ sub dircopy {
                 symlink( $target, $new ) or return;
             }
             elsif ( -d $org ) {
+                if ( ref $CopyHandler eq 'CODE' ) {
+                    $CopyHandler->( { src => $org, dst => $new, type => 'dir' } );
+                }
                 my $rc;
                 if ( !-w $org && $KeepMode ) {
                     local $KeepMode = 0;
@@ -723,6 +747,46 @@ This can be done by setting $File::Copy::Recursive::RMTrgFil or $File::Copy::Rec
     # if it fails it does your "or die"
 
 This should be unnecessary most of the time but it's there if you need it :)
+
+=head2 Skipping Existing Files
+
+By default, existing files at the target are overwritten. To skip copying when the target file already exists, set:
+
+  $File::Copy::Recursive::SkipExisting
+
+to true.
+
+    local $File::Copy::Recursive::SkipExisting = 1;
+    dircopy($orig, $new) or die $!;
+    # existing files in $new are left untouched
+
+When a file is skipped, the copy operation still returns true (success). This is useful for resumable copies or merging directory trees without clobbering existing content.
+
+=head2 Copy Handler Callback
+
+You can set a callback to be notified of each file, directory, or symlink being processed:
+
+  $File::Copy::Recursive::CopyHandler
+
+Set it to a code reference that receives a hash reference with the following keys:
+
+=over 4
+
+=item * C<src> - the source path
+
+=item * C<dst> - the destination path
+
+=item * C<type> - one of C<"file">, C<"dir">, or C<"symlink">
+
+=back
+
+    local $File::Copy::Recursive::CopyHandler = sub {
+        my ($info) = @_;
+        print "Copying $info->{type}: $info->{src} -> $info->{dst}\n";
+    };
+    dircopy($orig, $new) or die $!;
+
+The handler is called just before each item is copied. It is purely informational and cannot prevent the copy (use C<$SkipExisting> or C<$CondCopy> for that).
 
 =head2 Turning off stat() check
 
