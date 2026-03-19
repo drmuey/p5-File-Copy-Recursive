@@ -420,7 +420,7 @@ sub pathrm {
     my ( $path, $force, $nofail ) = @_;
 
     my ( $orig_dev, $orig_ino ) = ( lstat $path )[ 0, 1 ];
-    return 2 if !-d _ || !defined($orig_dev) || !$orig_ino;
+    return 2 if !-d _ || !defined($orig_dev) || ( $^O ne 'MSWin32' && !$orig_ino );    #stat.inode is 0 on Windows
 
     # Manual test (I hate this function :/):
     #    sudo mkdir /foo && perl -MFile::Copy::Recursive=pathrm -le 'print pathrm("/foo",1)' && sudo rm -rf /foo
