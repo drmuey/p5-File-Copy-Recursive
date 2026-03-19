@@ -373,6 +373,7 @@ sub pathempty {
     return 2 if !-d _ || !defined($orig_dev) || ( $^O ne 'MSWin32' && !$orig_ino );    #stat.inode is 0 on Windows
 
     my $starting_point = Cwd::cwd();
+    ($starting_point) = $starting_point =~ m/(.*)/s;    # untaint - cwd() is safe, we are already in this directory
     my ( $starting_dev, $starting_ino ) = ( lstat $starting_point )[ 0, 1 ];
     chdir($pth) or Carp::croak("Failed to change directory to “$pth”: $!");
     $pth = '.';
