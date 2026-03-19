@@ -306,7 +306,6 @@ sub dircopy {
                         fcopy( $org, $new, $buf ) or return if defined $buf;
                         fcopy( $org, $new ) or return if !defined $buf;
                     }
-                    chmod scalar( ( stat($org) )[2] ), $new if $KeepMode;
                     $filen++;
                 }
             }
