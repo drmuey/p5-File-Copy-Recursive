@@ -97,7 +97,9 @@ sub _test {
             }
 
             # use system call since the perl to do this will likely use File::Spec
-            system("/bin/mv $dir/$func/$toggle $dir/moved/$func/$toggle") and die "could not toggle dir/symlink (mv): $?\n";
+            my $mv_src = $toggle ? "$dir/$func/$toggle" : "$dir/$func";
+            my $mv_dst = $toggle ? "$dir/moved/$func/$toggle" : "$dir/moved/$func";
+            system("/bin/mv $mv_src $mv_dst") and die "could not toggle dir/symlink (mv): $?\n";
             symlink( "$dir/victim", "$dir/$func" . ( $toggle ? "/$toggle" : "" ) ) or die "could not toggle dir/symlink (sym): $!\n";
 
             chdir "$func/cwd" || die "could not toggle dir/symlink (back into $func/cwd): $!\n";
