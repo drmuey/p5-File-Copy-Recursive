@@ -96,9 +96,14 @@ sub _test {
                 system("/bin/mkdir -p moved/$func/$parent") and die "could not toggle dir/symlink (mkdir): $?\n";
             }
 
+            # Build paths without trailing slashes to avoid "Not a directory"
+            # errors on DragonFly BSD and other strict mv implementations
+            my $mv_src = $toggle ? "$dir/$func/$toggle" : "$dir/$func";
+            my $mv_dst = $toggle ? "$dir/moved/$func/$toggle" : "$dir/moved/$func";
+
             # use system call since the perl to do this will likely use File::Spec
-            system("/bin/mv $dir/$func/$toggle $dir/moved/$func/$toggle") and die "could not toggle dir/symlink (mv): $?\n";
-            symlink( "$dir/victim", "$dir/$func" . ( $toggle ? "/$toggle" : "" ) ) or die "could not toggle dir/symlink (sym): $!\n";
+            system("/bin/mv $mv_src $mv_dst") and die "could not toggle dir/symlink (mv): $?\n";
+            symlink( "$dir/victim", $toggle ? "$dir/$func/$toggle" : "$dir/$func" ) or die "could not toggle dir/symlink (sym): $!\n";
 
             chdir "$func/cwd" || die "could not toggle dir/symlink (back into $func/cwd): $!\n";
         };
