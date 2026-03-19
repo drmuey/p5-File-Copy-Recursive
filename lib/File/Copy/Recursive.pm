@@ -372,10 +372,7 @@ sub pathempty {
     my ( $orig_dev, $orig_ino ) = ( lstat $pth )[ 0, 1 ];
     return 2 if !-d _ || !defined($orig_dev) || ( $^O ne 'MSWin32' && !$orig_ino );    #stat.inode is 0 on Windows
 
-    my $starting_point = Cwd::cwd();
-    my ( $starting_dev, $starting_ino ) = ( lstat $starting_point )[ 0, 1 ];
-    chdir($pth) or Carp::croak("Failed to change directory to “$pth”: $!");
-    $pth = '.';
+    $pth = Cwd::abs_path($pth);
     _bail_if_changed( $pth, $orig_dev, $orig_ino );
 
     my @names;
@@ -409,9 +406,6 @@ sub pathempty {
             unlink $flpth or return;
         }
     }
-
-    chdir($starting_point) or Carp::croak("Failed to change directory to “$starting_point”: $!");
-    _bail_if_changed( ".", $starting_dev, $starting_ino );
 
     return 1;
 }
