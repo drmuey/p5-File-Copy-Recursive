@@ -236,8 +236,6 @@ sub dircopy {
     my $recurs;    #must be my()ed before sub {} since it calls itself
     $recurs = sub {
         my ( $str, $end, $buf ) = @_;
-        $filen++ if $end eq $baseend;
-        $dirn++  if $end eq $baseend;
 
         $DirPerms = oct($DirPerms) if substr( $DirPerms, 0, 1 ) eq '0';
         mkdir( $end, $DirPerms ) or return if !-d $end;
@@ -317,6 +315,8 @@ sub dircopy {
 
     };
 
+    $filen++;
+    $dirn++;
     $recurs->( $_zero, $_one, $_[2] ) or return;
     return wantarray ? ( $filen, $dirn, $level ) : $filen;
 }
