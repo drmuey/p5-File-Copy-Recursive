@@ -91,7 +91,7 @@ my $glob = sub {
 
     my @rt;
     for my $path ( File::Glob::bsd_glob($src_glob) ) {
-        my @call = [ $do->( $path, @args ) ] or return;
+        my @call = $do->( $path, @args ) or return;
         push @rt, \@call;
     }
 
